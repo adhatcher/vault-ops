@@ -33,6 +33,7 @@ fine for condensing or restructuring large notes.
 | Missing, unlisted or dead index entries, Home coverage | `vault-index` |
 | Counts, sizes, condense candidates | `vault-stats` |
 | Close out one finished task or milestone | `vault-task-close` |
+| Work on a project or area is finished: condense, check the manual/runbook, ADRs, reference | `vault-closeout` |
 | Batch-condense a finished milestone | `obsidian-archive-condense` |
 
 Repository ADRs for Bourbon Book belong to `adr-authoring`; vault ADRs follow the schema.

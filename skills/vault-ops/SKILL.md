@@ -1,11 +1,11 @@
 ---
 name: vault-ops
-description: Create, lint, index and close out notes in Aaron's Obsidian vault using the Vault Schema. Shared core for the vault-project-init, vault-note-new, vault-lint, vault-index, vault-stats and vault-task-close commands. Use whenever creating or restructuring vault notes or projects, checking vault conventions, or summarizing finished work in Obsidian.
+description: Create, lint, index and close out notes in Aaron's Obsidian vault using the Vault Schema. Shared core for the vault-project-init, vault-note-new, vault-lint, vault-index, vault-stats, vault-task-close and vault-closeout commands. Use whenever creating or restructuring vault notes or projects, checking vault conventions, or summarizing finished work in Obsidian.
 ---
 
 # Vault Ops
 
-Shared rules, scripts and templates for keeping Aaron's vault consistent. The slash commands (`/vault-project-init`, `/vault-note-new`, `/vault-lint`, `/vault-index`, `/vault-stats`, `/vault-task-close`) each load this file, then one reference from `references/`.
+Shared rules, scripts and templates for keeping Aaron's vault consistent. The slash commands (`/vault-project-init`, `/vault-note-new`, `/vault-lint`, `/vault-index`, `/vault-stats`, `/vault-task-close`, `/vault-closeout`) each load this file, then one reference from `references/`.
 
 ## Source of truth
 
@@ -34,6 +34,7 @@ uv run --script $S check <draft.md> --path "<vault-relative target path>"   # ex
 uv run --script $S sweep [--project "<name>"] [--min-severity warn]          # whole vault, read-only
 uv run --script $S stats [--project "<name>"]                                # counts, condense candidates
 uv run --script $S next-adr "<project>"                                      # next ADR number, correct padding
+uv run --script $S closeout "<project or area>" [--since YYYY-MM-DD]         # facts for a closeout review
 ```
 
 `uv run --script` installs the pinned PyYAML on first use. Set `VAULT_ROOT` or pass `--vault` if the vault is not at `/Users/aaron/Obsidian`.
@@ -65,4 +66,5 @@ uv run --script $S next-adr "<project>"                                      # n
 | `/vault-lint` and `/vault-stats` | `references/lint-and-stats.md` |
 | `/vault-index` | `references/index-maintenance.md` |
 | `/vault-task-close` | `references/task-close.md` |
+| `/vault-closeout` | `references/closeout.md` |
 | any write | `references/mcp-write-flow.md` |

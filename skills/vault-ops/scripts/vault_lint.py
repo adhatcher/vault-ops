@@ -14,6 +14,7 @@ Modes:
            use this on a draft BEFORE calling vault_write
   stats    note counts by type/status/project and condense candidates
   next-adr print the next ADR number for a project
+  closeout gather what a closeout review needs for one project or area
 
 Exit status: 1 when any `error` finding is reported, otherwise 0.
 
@@ -29,6 +30,7 @@ import re
 import sys
 from collections import Counter, defaultdict
 from dataclasses import dataclass, asdict
+from datetime import date, datetime
 from pathlib import Path
 
 import yaml
@@ -57,6 +59,9 @@ DEFAULT_SCHEMA = {
     },
     "done_statuses": ["done", "accepted", "superseded", "archived"],
     "status_required_for": ["adr", "task", "plan", "roadmap"],
+    # active notes of these types must carry `verified: YYYY-MM-DD`
+    "verified_required_for": [],
+    "verified_stale_days": 180,
     "adr_digits": 3,
     "adr_digits_overrides": {},
     "exclude_top": [".obsidian", ".trash", ".git", "Excalidraw", "05 Memories"],
@@ -72,6 +77,7 @@ DEFAULT_SCHEMA = {
         "missing-type": "error", "unknown-type": "warn", "legacy-type": "warn",
         "missing-title": "warn", "missing-owner": "warn", "owner-mismatch": "warn",
         "missing-status": "warn", "unknown-status": "warn", "legacy-status": "warn",
+        "missing-verified": "warn", "stale-verified": "warn",
         "bad-date": "warn", "broken-link": "error", "ambiguous-link": "warn",
         "md-link": "info", "broken-md-link": "error", "archive-pointer": "error",
         "adr-name": "error", "adr-type": "warn", "adr-duplicate": "error",
@@ -136,6 +142,8 @@ def split_frontmatter(text: str):
                 data = yaml.safe_load(block) if block.strip() else {}
             except yaml.YAMLError as e:
                 return None, body, str(e).splitlines()[0]
+            except ValueError as e:  # PyYAML raises this for an unquoted impossible date (2025-02-30)
+                return None, body, f"invalid date value: {e}"
             if not isinstance(data, dict):
                 return None, body, "frontmatter is not a mapping"
             return data, body, None
@@ -260,6 +268,20 @@ def strip_code(body: str, inline: bool = True) -> str:
     return INLINE_CODE_RE.sub("", body) if inline else body
 
 
+def parse_date(val) -> date | None:
+    """YAML loads YYYY-MM-DD as a date; accept that or an ISO string."""
+    if isinstance(val, datetime):
+        return val.date()
+    if isinstance(val, date):
+        return val
+    if val is not None and ISO_DATE_RE.match(str(val)):
+        try:
+            return date.fromisoformat(str(val))
+        except ValueError:  # right shape, impossible date such as 2025-02-30
+            return None
+    return None
+
+
 def sev(schema: dict, rule: str) -> str:
     return schema["severity"].get(rule, "warn")
 
@@ -306,9 +328,20 @@ def lint_note(v: Vault, rel: str, note: Note) -> list[Finding]:
                 add("unknown-status", f"status `{st}` is not in the schema vocabulary")
         elif ntype in s["status_required_for"]:
             add("missing-status", f"type `{ntype}` should carry a `status`")
-        for key in ("created", "updated"):
-            if key in fm and not ISO_DATE_RE.match(str(fm[key])):
-                add("bad-date", f"`{key}: {fm[key]}` is not YYYY-MM-DD")
+        for key in ("created", "updated", "verified"):
+            if key in fm and fm[key] is not None and (
+                    not ISO_DATE_RE.match(str(fm[key])) or parse_date(fm[key]) is None):
+                add("bad-date", f"`{key}: {fm[key]}` is not a valid YYYY-MM-DD date")
+        canon_status = s["status_aliases"].get(str(status), str(status))
+        if ntype in s["verified_required_for"] and canon_status == "active":
+            vdate = parse_date(fm.get("verified"))
+            if fm.get("verified") is None:
+                add("missing-verified", f"active {ntype} has no `verified` date")
+            elif vdate is not None:
+                age = (date.today() - vdate).days
+                if age > s["verified_stale_days"]:
+                    add("stale-verified",
+                        f"`verified: {vdate}` is {age} days old (limit {s['verified_stale_days']}); re-check it")
     # ADR filename rules
     fname = Path(rel).name
     m = ADR_NAME_RE.match(fname)
@@ -525,7 +558,7 @@ def cmd_stats(v: Vault, only: str | None) -> str:
     s = v.schema
     types, statuses, projects = Counter(), Counter(), Counter()
     nofm = frozen = excluded = 0
-    cands = []
+    cands, refs = [], []
     for rel, n in v.notes.items():
         if v.is_excluded(rel):
             excluded += 1
@@ -547,6 +580,9 @@ def cmd_stats(v: Vault, only: str | None) -> str:
         kb = len(n.text.encode()) / 1024
         if t in s["condense_types"] and st in ("done", "archived") and kb > s["condense_kb"]:
             cands.append((kb, rel))
+        if t in s["verified_required_for"] and st == "active":
+            vd = parse_date(n.fm.get("verified"))
+            refs.append((str(vd) if vd else "never", rel))
     out = [f"notes: {len(v.notes)} total, {frozen} archived/frozen, {excluded} excluded",
            f"without frontmatter: {nofm}", "", "by project/area:"]
     out += [f"  {k}: {c}" for k, c in projects.most_common()]
@@ -554,6 +590,124 @@ def cmd_stats(v: Vault, only: str | None) -> str:
     out += ["", "by status:"] + [f"  {k}: {c}" for k, c in statuses.most_common()]
     out += ["", "condense candidates (finished, over size):"]
     out += [f"  {kb:.0f} KB  {rel}" for kb, rel in sorted(cands, reverse=True)] or ["  none"]
+    out += ["", "reference set verification (oldest first):"]
+    # "never" sorts after digits, so put unverified notes first explicitly
+    refs.sort(key=lambda r: (r[0] != "never", r[0]))
+    out += [f"  {vd:<10}  {rel}" for vd, rel in refs] or ["  none"]
+    return "\n".join(out)
+
+
+REFERENCE_TYPES = ("runbook", "reference", "architecture", "design")
+HISTORY_HEADING_RE = re.compile(
+    r"^(#{2,4} (?=.*(?:\bincident\b|\bhistory\b|\btimeline\b|\bpostmortem\b|\bhandoff\b|\d{4}-\d{2}-\d{2})).*)$",
+    re.I | re.M,
+)
+
+
+def cmd_closeout(v: Vault, scope: str, since: str | None, as_json: bool) -> str:
+    """Gather the facts a closeout review needs for one project or area. Read-only."""
+    s = v.schema
+    owners = {v.owner_of(r) for r in v.notes if v.owner_of(r)}
+    match = [o for o in owners if o[1].lower() == scope.lower()] or \
+            [o for o in owners if scope.lower() in o[1].lower()]
+    if len(match) != 1:
+        sys.exit(f"scope {scope!r} matches {sorted(o[1] for o in match) or 'nothing'}; name one project or area")
+    kind, name = match[0]
+    root = f"{'01 Projects' if kind == 'project' else '02 Areas'}/{name}"
+    members = sorted(r for r in v.notes if v.owner_of(r) == match[0] and not v.is_frozen(r))
+    index_rel = f"{root}/00 {name} Index.md"
+    index = v.notes.get(index_rel)
+    last = parse_date((index.fm or {}).get("closed_out")) if index else None
+    if since:
+        since_d = parse_date(since) if ISO_DATE_RE.match(since) else None
+        if since_d is None:
+            sys.exit(f"--since must be a valid YYYY-MM-DD date, got {since!r}")
+    else:
+        since_d = last
+
+    def canon(n: Note, key: str, aliases: str) -> str:
+        val = str((n.fm or {}).get(key, ""))
+        return s[aliases].get(val, val)
+
+    changed, finished, refs, adrs, mixed, drafts, recent = [], [], [], [], [], [], []
+    now = datetime.now()
+    changed_rels: set[str] = set()
+    for rel in members:
+        n = v.notes[rel]
+        t, st = canon(n, "type", "type_aliases"), canon(n, "status", "status_aliases")
+        upd = parse_date((n.fm or {}).get("updated"))
+        mts = datetime.fromtimestamp((v.root / rel).stat().st_mtime)
+        mtime = mts.date()
+        if since_d is None or (upd and upd >= since_d) or mtime >= since_d:
+            changed_rels.add(rel)
+            changed.append({"path": rel, "type": t, "status": st, "updated": str(upd or ""), "mtime": str(mtime),
+                            "updated_behind": bool(upd and mtime > upd)})
+        if (now - mts).total_seconds() < 24 * 3600:
+            recent.append({"path": rel, "modified": mts.strftime("%Y-%m-%d %H:%M")})
+        kb = len(n.text.encode()) / 1024
+        condensed = n.body.lstrip().lower().startswith(("condensed", "> condensed", "*condensed", "_condensed"))
+        if t in s["condense_types"] and st in ("done", "archived") and kb > s["condense_kb"] and not condensed:
+            finished.append({"path": rel, "type": t, "kb": round(kb, 1)})
+        if t == "adr":
+            adrs.append({"path": rel, "status": st})
+        if t in REFERENCE_TYPES and st not in ("superseded", "deprecated", "archived", "rejected"):
+            vd = parse_date((n.fm or {}).get("verified"))
+            row = {"path": rel, "type": t, "status": st, "verified": str(vd) if vd else "never", "kb": round(kb, 1)}
+            (refs if st == "active" else drafts).append(row)
+            heads = [h.strip() for h in HISTORY_HEADING_RE.findall(strip_code(n.body))]
+            if heads:
+                mixed.append({"path": rel, "status": st, "headings": heads})
+
+    gaps = []
+    if not index:
+        gaps.append(f"no `00 {name} Index.md`")
+    elif not re.search(r"^## Reference\b", index.body, re.M):
+        gaps.append("index has no `## Reference` section listing the reference set first")
+    if not any(r["type"] == "runbook" for r in refs):
+        gaps.append("no active runbook (user manual / procedure) in scope"
+                    " (if a code repo holds the runbooks, the index's Reference section should link them)")
+    if not any(a["status"] == "accepted" for a in adrs):
+        gaps.append("no accepted ADR in scope; decisions may be living only inside runbooks or history"
+                    " (if the repo has docs/adr, link those from the index instead)")
+    findings = [f for f in run_sweep(v, name) if f.path.startswith(root + "/") or f.path == root]
+    warn_up = [f for f in findings if SEV_ORDER[f.sev] <= SEV_ORDER["warn"]]
+    lint = [asdict(f) for f in warn_up if f.path in changed_rels]
+    lint_unchanged = len(warn_up) - len(lint)
+
+    data = {"scope": name, "kind": kind, "root": root, "index": index_rel if index else None,
+            "last_closeout": str(last) if last else None, "since": str(since_d) if since_d else None,
+            "changed": changed, "finished_uncondensed": finished, "reference_set": refs,
+            "adrs": adrs, "draft_reference": drafts, "history_in_reference": mixed,
+            "recently_modified": recent, "gaps": gaps, "lint": lint, "lint_unchanged_count": lint_unchanged}
+    if as_json:
+        return json.dumps(data, indent=2)
+    out = [f"closeout scan: {kind} {name}",
+           f"last closeout: {data['last_closeout'] or 'never'}; changes since: {data['since'] or 'the beginning'}",
+           "", f"changed notes ({len(changed)}):"]
+    out += [f"  {max(c['updated'], c['mtime'])}  {c['type']:<12} {c['status']:<11} {c['path']}"
+            + ("  (edited after its `updated` date)" if c["updated_behind"] else "") for c in changed] or ["  none"]
+    out += ["", "modified in the last 24 hours (another session may be editing; ask before changing):"]
+    out += [f"  {r['modified']}  {r['path']}" for r in recent] or ["  none"]
+    out += ["", "finished but not condensed (run /vault-task-close):"]
+    out += [f"  {f['kb']:>5} KB  {f['path']}" for f in finished] or ["  none"]
+    out += ["", "reference set (active runbook/reference/architecture/design):"]
+    out += [f"  {r['verified']:<10}  {r['type']:<12} {r['path']}" for r in refs] or ["  none"]
+    out += ["", "reference docs not yet active (draft or non-standard status; may supersede an active doc):"]
+    out += [f"  {r['verified']:<10}  {r['type']:<12} {r['status']:<9} {r['path']}" for r in drafts] or ["  none"]
+    out += ["", "ADRs:"] + ([f"  {a['status']:<11} {a['path']}" for a in adrs] or ["  none"])
+    out += ["", "history inside reference docs (move to History/, link back):"]
+    for m in mixed:
+        out.append(f"  {m['path']} ({m['status']})")
+        out += [f"      {h}" for h in m["headings"]]
+    if not mixed:
+        out.append("  none")
+    out += ["", "gaps:"] + ([f"  - {g}" for g in gaps] or ["  none"])
+    out += ["", f"lint on changed notes (warn and above): {len(lint)}; "
+            f"{lint_unchanged} more on unchanged notes (run /vault-lint; not part of this closeout)"]
+    by_rule = Counter(f["rule"] for f in lint)
+    if by_rule:
+        out.append("  by rule: " + ", ".join(f"{r} {c}" for r, c in by_rule.most_common()))
+    out += [f"  [{f['sev']}] {f['rule']}: {f['path']}: {f['msg']}" for f in lint]
     return "\n".join(out)
 
 
@@ -571,8 +725,10 @@ def cmd_next_adr(v: Vault, project: str) -> str:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("mode", nargs="?", default="sweep", choices=["sweep", "check", "stats", "next-adr"])
-    ap.add_argument("target", nargs="?", help="check: file to read (default stdin); next-adr: project name")
+    ap.add_argument("mode", nargs="?", default="sweep", choices=["sweep", "check", "stats", "next-adr", "closeout"])
+    ap.add_argument("target", nargs="?",
+                    help="check: file to read (default stdin); next-adr: project name; closeout: project or area name")
+    ap.add_argument("--since", help="closeout: YYYY-MM-DD; default is the index's `closed_out` date")
     ap.add_argument("--vault", default=DEFAULT_VAULT)
     ap.add_argument("--path", help="check: vault-relative path the note will be written to")
     ap.add_argument("--project", help="limit to paths containing this text")
@@ -587,6 +743,11 @@ def main(argv=None) -> int:
 
     if a.mode == "stats":
         print(cmd_stats(v, a.project))
+        return 0
+    if a.mode == "closeout":
+        if not (a.target or a.project):
+            sys.exit("closeout requires a project or area name")
+        print(cmd_closeout(v, a.target or a.project, a.since, a.json))
         return 0
     if a.mode == "next-adr":
         print(cmd_next_adr(v, a.target or a.project or ""))
