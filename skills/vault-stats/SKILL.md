@@ -1,6 +1,6 @@
 ---
 name: vault-stats
-description: Show Obsidian vault size and shape: note counts by project, type and status, notes without frontmatter, and finished notes that are large enough to condense.
+description: Show Obsidian vault size and shape: note counts by project, type and status, notes without frontmatter, finished notes that are large enough to condense, and how recently each active runbook and reference note was verified.
 argument-hint: "[project]"
 ---
 
