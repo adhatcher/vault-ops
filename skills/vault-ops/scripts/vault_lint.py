@@ -273,7 +273,10 @@ def parse_date(val) -> date | None:
     if isinstance(val, date):
         return val
     if val is not None and ISO_DATE_RE.match(str(val)):
-        return date.fromisoformat(str(val))
+        try:
+            return date.fromisoformat(str(val))
+        except ValueError:  # right shape, impossible date such as 2025-02-30
+            return None
     return None
 
 
@@ -324,8 +327,9 @@ def lint_note(v: Vault, rel: str, note: Note) -> list[Finding]:
         elif ntype in s["status_required_for"]:
             add("missing-status", f"type `{ntype}` should carry a `status`")
         for key in ("created", "updated", "verified"):
-            if key in fm and fm[key] is not None and not ISO_DATE_RE.match(str(fm[key])):
-                add("bad-date", f"`{key}: {fm[key]}` is not YYYY-MM-DD")
+            if key in fm and fm[key] is not None and (
+                    not ISO_DATE_RE.match(str(fm[key])) or parse_date(fm[key]) is None):
+                add("bad-date", f"`{key}: {fm[key]}` is not a valid YYYY-MM-DD date")
         canon_status = s["status_aliases"].get(str(status), str(status))
         if ntype in s["verified_required_for"] and canon_status == "active":
             vdate = parse_date(fm.get("verified"))
@@ -612,7 +616,12 @@ def cmd_closeout(v: Vault, scope: str, since: str | None, as_json: bool) -> str:
     index_rel = f"{root}/00 {name} Index.md"
     index = v.notes.get(index_rel)
     last = parse_date((index.fm or {}).get("closed_out")) if index else None
-    since_d = date.fromisoformat(since) if since else last
+    if since:
+        since_d = parse_date(since) if ISO_DATE_RE.match(since) else None
+        if since_d is None:
+            sys.exit(f"--since must be a valid YYYY-MM-DD date, got {since!r}")
+    else:
+        since_d = last
 
     def canon(n: Note, key: str, aliases: str) -> str:
         val = str((n.fm or {}).get(key, ""))
