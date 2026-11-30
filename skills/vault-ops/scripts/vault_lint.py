@@ -142,6 +142,8 @@ def split_frontmatter(text: str):
                 data = yaml.safe_load(block) if block.strip() else {}
             except yaml.YAMLError as e:
                 return None, body, str(e).splitlines()[0]
+            except ValueError as e:  # PyYAML raises this for an unquoted impossible date (2025-02-30)
+                return None, body, f"invalid date value: {e}"
             if not isinstance(data, dict):
                 return None, body, "frontmatter is not a mapping"
             return data, body, None
