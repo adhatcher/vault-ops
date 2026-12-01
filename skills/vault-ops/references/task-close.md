@@ -6,6 +6,8 @@ Arguments: `<task note or ID> [more IDs...]`, or `--milestone <name>` to close a
 
 This is the single-task version of `obsidian-archive-condense`, with completion review, a lessons section and index upkeep added. For a large batch of already-closed work, `obsidian-archive-condense` is still the right tool.
 
+Condensing keeps a task note while work around it continues. When the project or area is closed out (`/vault-closeout`), confirmed tasks are deleted instead: see "Closing by deletion" below.
+
 ## Hard rule: archive first, one file at a time
 
 Copy every original into `_Archive/` and confirm each copy returned `OK` **before** any `vault_write`/`vault_patch` on the live note. The vault has no git history; the archive is the only undo. As of 2026-10-05, 38 condensed Golf League notes cite `_Archive` originals that do not exist anywhere in the vault; the lint flags that as `archive-pointer` errors. Do not add to that.
@@ -60,6 +62,24 @@ Never copy real names, contact details or secrets into a summary.
 1. **Decisions worth keeping beyond this task:** if a decision affects the architecture beyond this task and has no ADR, propose one (`/vault-note-new adr`); do not create it unasked.
 2. **Roadmap and indexes:** if the project has a roadmap, update the item's status and evidence line (`vault_patch`, archive-first). Update the collection index line if the note's one-line description changed.
 3. **Prune the archive:** delete archive copies of any file you left unchanged (the live note already equals it) with `vault_delete` without `permanent`, so it goes to the trash.
+
+## Closing by deletion (used by `/vault-closeout`)
+
+A closeout deletes finished tasks instead of condensing them. The task note, its records notes, and any `_Archive` originals of them go to the Obsidian trash, and no archive copy is kept. What still matters moves to the milestone note first. This is the one exception to "archive first": the milestone line is the record, and the trash is the undo.
+
+Only for a task that passed the Phase 1 review gate (a **confirmed** task) and whose deletion the user approved. Never for a milestone, plan, handoff, ADR, runbook or reference note.
+
+1. **Gather.** From the task and its records (and their `_Archive` originals, if the task was condensed before): ID, title, final commit/PR/merge commit, the PASS verdict, decisions that still bind live code, lessons, limitations. Do not invent any of them.
+2. **Fold into the milestone note.** `vault_patch` append to its `Gate record` heading (create the heading if missing) one block per task:
+   `- **<ID> <title>**: <commit/PR>, <verdict>. Decisions: <one line each, ADR link if any>. Lessons: <one line each>. Limitations: <…>.`
+   Leave out parts that are empty. Lint the milestone note and read it back before deleting anything.
+3. **Promote.** A decision that binds the architecture beyond this task and has no ADR: propose one (repo ADR when the repo has `docs/adr/`), as in Phase 5.
+4. **Repoint inbound links.** `vault_read` each note to be deleted and take its `backlinks`, ignoring notes that are themselves being deleted. In each remaining note, replace `[[<task note>]]` (and links to its records) with the plain ID plus a link to the milestone, for example `GL-86 (done, see [[_Milestone]])`, qualifying the milestone path where the name is ambiguous. Plain-text IDs in `depends_on` and `rulings` stay as they are. Lint and read back each edited note.
+5. **Delete.** `vault_delete` without `permanent` for the task note, each records note, and each `_Archive` original of them. Confirm with `vault_list` of each folder that they are gone; remove an emptied `records/` or archive folder only if the MCP leaves it behind.
+6. **Index and roadmap.** Update the Tasks Index or collection index line to the plain ID and "done", and the roadmap evidence line if it linked the task.
+7. **Verify.** Lint the scope: no `broken-link` errors may point at a deleted note.
+
+Report per task: deleted (paths), the milestone that holds its summary, the notes whose links were repointed, any ADR proposed, or blocked at the gate (and what is missing).
 
 ## Report
 

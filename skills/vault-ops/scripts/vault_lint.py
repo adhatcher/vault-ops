@@ -630,6 +630,7 @@ def cmd_closeout(v: Vault, scope: str, since: str | None, as_json: bool) -> str:
         return s[aliases].get(val, val)
 
     changed, finished, refs, adrs, mixed, drafts, recent = [], [], [], [], [], [], []
+    deletable: list[dict] = []
     now = datetime.now()
     changed_rels: set[str] = set()
     for rel in members:
@@ -646,7 +647,10 @@ def cmd_closeout(v: Vault, scope: str, since: str | None, as_json: bool) -> str:
             recent.append({"path": rel, "modified": mts.strftime("%Y-%m-%d %H:%M")})
         kb = len(n.text.encode()) / 1024
         condensed = n.body.lstrip().lower().startswith(("condensed", "> condensed", "*condensed", "_condensed"))
-        if t in s["condense_types"] and st in ("done", "archived") and kb > s["condense_kb"] and not condensed:
+        if t in ("task", "record") and st in ("done", "archived"):
+            # closeout deletes confirmed finished tasks and their records (any size), so they are not condensed
+            deletable.append({"path": rel, "type": t, "kb": round(kb, 1)})
+        elif t in s["condense_types"] and st in ("done", "archived") and kb > s["condense_kb"] and not condensed:
             finished.append({"path": rel, "type": t, "kb": round(kb, 1)})
         if t == "adr":
             adrs.append({"path": rel, "status": st})
@@ -676,7 +680,7 @@ def cmd_closeout(v: Vault, scope: str, since: str | None, as_json: bool) -> str:
 
     data = {"scope": name, "kind": kind, "root": root, "index": index_rel if index else None,
             "last_closeout": str(last) if last else None, "since": str(since_d) if since_d else None,
-            "changed": changed, "finished_uncondensed": finished, "reference_set": refs,
+            "changed": changed, "finished_tasks": deletable, "finished_uncondensed": finished, "reference_set": refs,
             "adrs": adrs, "draft_reference": drafts, "history_in_reference": mixed,
             "recently_modified": recent, "gaps": gaps, "lint": lint, "lint_unchanged_count": lint_unchanged}
     if as_json:
@@ -688,7 +692,9 @@ def cmd_closeout(v: Vault, scope: str, since: str | None, as_json: bool) -> str:
             + ("  (edited after its `updated` date)" if c["updated_behind"] else "") for c in changed] or ["  none"]
     out += ["", "modified in the last 24 hours (another session may be editing; ask before changing):"]
     out += [f"  {r['modified']}  {r['path']}" for r in recent] or ["  none"]
-    out += ["", "finished but not condensed (run /vault-task-close):"]
+    out += ["", f"finished tasks and records ({len(deletable)}; delete candidates once confirmed by the review gate):"]
+    out += [f"  {f['kb']:>5} KB  {f['type']:<7} {f['path']}" for f in deletable] or ["  none"]
+    out += ["", "other finished notes not condensed (milestone/plan/handoff; run /vault-task-close):"]
     out += [f"  {f['kb']:>5} KB  {f['path']}" for f in finished] or ["  none"]
     out += ["", "reference set (active runbook/reference/architecture/design):"]
     out += [f"  {r['verified']:<10}  {r['type']:<12} {r['path']}" for r in refs] or ["  none"]

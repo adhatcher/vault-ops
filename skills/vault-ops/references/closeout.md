@@ -1,6 +1,6 @@
 # /vault-closeout
 
-Run when a stretch of work on a project or area is finished. It makes sure the work left behind more than history: finished tasks are condensed, there is a usable user manual or runbook for what was built or changed, the configuration someone will look up later is findable by title, and the decisions made along the way are in ADRs.
+Run when a stretch of work on a project or area is finished. It makes sure the work left behind more than history: finished and confirmed tasks are folded into their milestone note and deleted, there is a usable user manual or runbook for what was built or changed, the configuration someone will look up later is findable by title, and the decisions made along the way are in ADRs.
 
 Arguments: `<project or area> [--since YYYY-MM-DD]`. If no scope is given, ask which project or area the work was in. `--since` defaults to the `closed_out` date on the scope's `00 … Index`; with no date there, the whole scope is reviewed.
 
@@ -26,7 +26,7 @@ Read-only until Phase 4. Nothing is written without the user's approval of the p
 uv run --script ${CLAUDE_PLUGIN_ROOT}/skills/vault-ops/scripts/vault_lint.py closeout "<scope>" [--since YYYY-MM-DD]
 ```
 
-It reports, for the scope: notes changed since the last closeout, finished notes not yet condensed, the reference set with `verified` dates, ADRs, dated or incident headings inside reference docs, structural gaps (no runbook, no accepted ADR, no `## Reference` section in the index) and lint findings at warn and above. Add `--json` to process it.
+It reports, for the scope: notes changed since the last closeout, finished tasks and records (delete candidates, whatever their size or date), other finished notes not yet condensed, the reference set with `verified` dates, ADRs, dated or incident headings inside reference docs, structural gaps (no runbook, no accepted ADR, no `## Reference` section in the index) and lint findings at warn and above. Add `--json` to process it.
 
 The scan finds candidates; it does not judge them. Read the changed notes before concluding anything.
 
@@ -36,7 +36,8 @@ Work through the changed notes and answer each question below with evidence (not
 
 ### A. Finished work
 
-- Each task, record or milestone that is done: apply the review gate in `task-close.md` Phase 1. Evidence may sit in a sibling task's records or the milestone note (one PASS often covers several tasks); cite where you found it. If it passes and is large, it is a condense candidate.
+- **Finished tasks are deleted, not condensed.** Every task the scan lists as a delete candidate (any size, changed or not, including ones condensed in an earlier closeout) gets the review gate in `task-close.md` Phase 1. Evidence may sit in a sibling task's records or the milestone note (one PASS often covers several tasks); cite where you found it. A task that passes is **confirmed** and becomes a Delete row, together with its records notes and any `_Archive` originals of them. A task that fails the gate stays, and the row says what is missing.
+- Milestone, plan and handoff notes that are done and large are condense candidates. They are not deleted: the milestone note is where deleted tasks leave their summary.
 - Tasks still `open` or `pending` whose work is merged, and duplicate task IDs: the scan does not catch these, so look for them in milestone notes and the repo history.
 - Plans and roadmaps whose work is finished but whose `status` still says `draft` or `in-progress`: propose the status change, citing what shows it is done. Proof is a merged commit or PR on the default branch that implements it, plus a deploy record or the user's confirmation that it is live. Code that exists but may not be deployed is "implemented, not confirmed live"; say so and let the user decide.
 
@@ -86,7 +87,8 @@ Present one table, grouped by action, every row with its evidence:
 
 | Action | Note | What and why |
 |---|---|---|
-| Condense | … | passes review gate; 14 KB |
+| Delete | GL-86 (+ 2 records, 1 `_Archive` original) | confirmed: PR #35 PASS in records; summary line goes to M9 `_Milestone` Gate record |
+| Condense | … | finished plan; 14 KB |
 | Status | … | plan finished: merged in …; set `done` |
 | Write runbook | … | nothing documents how to … |
 | Move to reference | … | alert thresholds are buried under `## Alerting` in … |
@@ -103,7 +105,8 @@ Then ask which rows to apply. Rows that touch notes flagged in Phase 0 as concur
 
 ## Phase 4: Apply (approved rows only)
 
-- Condensing: follow `task-close.md` Phases 2 to 5.
+- Deleting confirmed tasks: follow `task-close.md` "Closing by deletion". Approving the Delete rows is the user's confirmation for those deletions; list the exact notes in each row so the approval covers exactly them.
+- Condensing milestones, plans and handoffs: follow `task-close.md` Phases 2 to 5.
 - New notes: follow `note-new.md`; new runbooks and ADRs start at `draft` and `proposed`.
 - Edits and moves: follow `mcp-write-flow.md`, archive first, prefer `vault_patch` on a heading over rewriting a note. When content moves, the destination is written and read back before the source section is removed.
 - Each edited reference doc gets `updated` bumped and a `## Change log` line.
@@ -115,7 +118,7 @@ Then ask which rows to apply. Rows that touch notes flagged in Phase 0 as concur
 
 ## Report
 
-- What was condensed, written, moved, superseded and verified (paths).
+- What was deleted (to the trash), condensed, written, moved, superseded and verified (paths), and which milestone notes received the summaries of deleted tasks.
 - Which proposals the user declined or left for later, and the remaining gaps from the scan.
 - What could not be verified, and why.
 - Notes skipped because another session was editing them.
