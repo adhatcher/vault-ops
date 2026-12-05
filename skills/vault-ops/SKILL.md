@@ -18,11 +18,11 @@ Read it before creating or restructuring anything. It defines note types, frontm
 ## Hard rules
 
 1. **Write only through the Obsidian MCP** (`vault_write`, `vault_patch`, `vault_append`, `vault_copy`, `vault_move`, `vault_delete`). The vault syncs through CouchDB; a filesystem write can strand a note. Reading the filesystem copy at `/Users/aaron/Obsidian` is fine, and the lint script does exactly that.
-2. **Archive first.** Before overwriting or condensing a note, `vault_copy` it into `_Archive/` and confirm the copy. The vault has no git history, so the copy is the only undo.
+2. **Archive first.** Before overwriting or condensing a note, `vault_copy` it into `_Archive/` and confirm the copy. The vault has no git history, so the copy is the only undo. One exception: a closeout deletes confirmed finished tasks (and their records and `_Archive` originals) to the trash without an archive copy, after folding their summary into the milestone note (`references/task-close.md`, "Closing by deletion").
 3. **An OK from a write is not proof of sync.** After a batch, read one note back (`vault_read`) and confirm it matches. If it does not, stop and report the mismatch.
 4. **Lint is advisory for existing notes, blocking for new ones.** New or edited notes must have no `error` findings before they are written. Report existing-note findings as proposals; do not rewrite them unasked.
 5. **Never invent facts** (commits, dates, test counts, verdicts). If the source does not state it, leave it out.
-6. **Do not touch** `_Archive`, `Archive`, `.obsidian`, `Excalidraw` or `05 Memories` unless the user names them.
+6. **Do not touch** `_Archive`, `Archive`, `.obsidian`, `Excalidraw` or `05 Memories` unless the user names them. A closeout's approved Delete rows may trash the `_Archive` originals of the tasks they delete, and nothing else under `_Archive`.
 
 ## The write flow
 

@@ -30,7 +30,7 @@ uv run --script $S next-adr "<project>"
 ## Rules that shape any edit here
 
 - Skills must keep telling agents to **write to the vault only through the Obsidian MCP** (`vault_write`/`vault_patch`/...), never the filesystem, because the vault syncs via CouchDB and a filesystem write can strand a note. Reading the filesystem copy is fine.
-- Archive-first (`vault_copy` into `_Archive/` before overwriting or condensing), lint-before-write (new notes must have zero `error` findings), and read-back-after-write are the load-bearing workflow; preserve them in any new or changed procedure.
+- Archive-first (`vault_copy` into `_Archive/` before overwriting or condensing), lint-before-write (new notes must have zero `error` findings), and read-back-after-write are the load-bearing workflow; preserve them in any new or changed procedure. The one exception to archive-first is a closeout deleting confirmed tasks (summary folded into the milestone note, then trashed with no archive copy; `skills/vault-ops/SKILL.md` rule 2).
 - `vault_patch` heading targets are a JSON array (`["Heading"]`); Obsidian resolves `[[links]]` by file name, not alias.
 - Templates use `{{placeholder}}` and `check` rejects any leftover `{{...}}`.
 - Bourbon Book repo ADRs are owned by the `adr-authoring` skill (not in this repo); vault ADRs follow the schema.
