@@ -15,7 +15,7 @@ The vault's conventions live in the vault note `01 Projects/Obsidian Knowledge S
 | [`vault-index`](vault-index/) | Verify and repair the `00 Index` notes and `Home.md` coverage. |
 | [`vault-stats`](vault-stats/) | Note counts by project, type and status, plus notes large enough to condense. |
 | [`vault-task-close`](vault-task-close/) | Archive and condense a finished task or milestone, then update the roadmap and indexes. |
-| [`vault-closeout`](vault-closeout/) | When work on a project or area is finished: condense tasks, check the user manual/runbook, findable reference, ADRs and verification; propose, then apply what is approved. |
+| [`vault-closeout`](vault-closeout/) | When work on a project or area is finished: delete confirmed tasks after folding their summary into the milestone note, condense plans, check the user manual/runbook, findable reference, ADRs and verification; propose, then apply what is approved. |
 | [`obsidian-archive-condense`](obsidian-archive-condense/) | Batch-condense completed tasks and milestone notes after archiving the originals. |
 
 ## How they fit together

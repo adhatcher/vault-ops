@@ -61,7 +61,7 @@ Read the changed history, handoff, plan and runbook notes for decisions: "chose"
 
 - Covered by an ADR already (vault or repository): make sure the notes link to it.
 - Not covered: propose an ADR (`/vault-note-new adr`), or an amendment to an existing ADR when it narrows or extends one. One line per decision: what was chosen, over what, and why.
-- A decision that only mattered during the work does not need an ADR; it belongs in the condensed task's Decisions list.
+- A decision that only mattered during the work does not need an ADR; it belongs in the task's summary line in the milestone note's `Gate record` (`task-close.md`, "Closing by deletion"), since the task note itself is deleted.
 
 ### E. History out of reference docs
 
